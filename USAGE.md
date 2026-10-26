@@ -257,6 +257,19 @@ does that for you.
 Remember: `aireplay-ng --test` and `mdk4 d` counters are not injection proofs.
 Use `usbwlan verify-tx wifi1 6 10`.
 
+### GUI / legacy tools
+
+* `sparrow-wifi` is a GUI scanner. It talks to `iw`/`airmon-ng` directly, so
+  it inherits the shim, but it is not wrapped — start it on the live display:
+  `DISPLAY=:1 sparrow-wifi`.
+* `wifi-honey` cannot work on this hardware: it hardcodes **five** monitor
+  interfaces (`mon0`..`mon4`) to run five `airbase-ng` instances at once. No
+  USB radio here exposes five VIFs. Use `wifiphisher-phone` or
+  `fluxion-phone` for multi-SSID honey pots instead.
+* `hostapd-mana` / `hostapd-wpe` are config-driven (`interface=` inside the
+  config), not interface-flag driven. They are used by airgeddon's enterprise
+  Evil Twin, which is already patched.
+
 ---
 
 ## 12. After the tool exits
