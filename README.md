@@ -89,7 +89,9 @@ mdk4-phone d -c 6
 ```
 
 Every wrapper accepts `--wifi-channel N` and honours `WIFI_CHANNEL`,
-`WIFI_IFACE` and `WIFI_NO_RESTORE=1`.
+`WIFI_IFACE` and `WIFI_NO_RESTORE=1`.  `WIFI_DRY_RUN=1` prints the exact
+command instead of running it, so you can check the role assignment with no
+hardware attached.
 
 Full per-tool walkthroughs: **[USAGE.md](USAGE.md)**.
 Patch-by-patch rationale and the hardware rules: **[docs/TOOLS.md](docs/TOOLS.md)**.

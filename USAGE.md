@@ -36,8 +36,17 @@ Hardware rules:
 | `WIFI_IFACE=usbwlan1` | force an interface instead of the role default |
 | `WIFI_NO_RESTORE=1` | leave the radio in monitor mode when the tool exits |
 | `KISMET_HOP=false` | stop kismet from channel-hopping |
+| `WIFI_DRY_RUN=1` | print the exact command instead of running it (works with no hardware) |
 
 Every wrapper also accepts `--wifi-channel=N`.
+
+Check what a wrapper would do before touching the radios:
+
+```sh
+WIFI_DRY_RUN=1 wifiphisher-phone -p firmware-upgrade
+# [i] AP on usbwlan0 (...), deauth/capture on usbwlan1 (...)
+# [dry-run] wifiphisher -aI usbwlan0 -eI usbwlan1 -p firmware-upgrade
+```
 
 ---
 

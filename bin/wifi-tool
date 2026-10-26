@@ -36,6 +36,7 @@ else
 fi
 [ -n "$TOOL" ] || { sed -n '2,22p' "$SELF" | sed 's/^# \{0,1\}//'; exit 1; }
 
+DRY="${WIFI_DRY_RUN:-0}"
 CHAN="${WIFI_CHANNEL:-}"
 ARGS=()
 for arg in "$@"; do
@@ -57,13 +58,30 @@ status() {
 }
 
 pick_mon() {
+  local i
   [ -n "${WIFI_IFACE:-}" ] && { printf '%s' "$WIFI_IFACE"; return 0; }
-  wifi_role_mon
+  i="$(wifi_role_mon)"
+  [ -z "$i" ] && [ "$DRY" = "1" ] && i="usbwlan1"
+  printf '%s' "$i"
 }
 
 pick_ap() {
+  local i
   [ -n "${WIFI_IFACE:-}" ] && { printf '%s' "$WIFI_IFACE"; return 0; }
-  wifi_role_ap
+  i="$(wifi_role_ap)"
+  [ -z "$i" ] && [ "$DRY" = "1" ] && i="usbwlan0"
+  printf '%s' "$i"
+}
+
+# run <cmd...> — execute, or print in dry-run mode.
+run() {
+  if [ "$DRY" = "1" ]; then
+    printf '[dry-run]'
+    printf ' %q' "$@"
+    printf '\n'
+    return 0
+  fi
+  "$@"
 }
 
 finish() {
@@ -78,13 +96,13 @@ monitor_tool() {
   local iface
   iface="$(pick_mon)"
   [ -n "$iface" ] || { echo "[!] no monitor radio" >&2; exit 1; }
-  wifi_monitor "$iface" "$CHAN" || exit 1
+  [ "$DRY" = "1" ] || wifi_monitor "$iface" "$CHAN" || exit 1
   trap finish EXIT INT TERM
   echo "[i] $tool on $iface ($(wifi_driver_of "$iface"))${CHAN:+ ch$CHAN}"
   if [ "$flag" = "-" ]; then
-    "$tool" "$@" "$iface"
+    run "$tool" "$@" "$iface"
   else
-    "$tool" "$flag" "$iface" "$@"
+    run "$tool" "$flag" "$iface" "$@"
   fi
 }
 
@@ -102,40 +120,43 @@ case "$TOOL" in
     ;;
 esac
 
-wifi_require || exit 1
+[ "$DRY" = "1" ] || wifi_require || exit 1
 
 case "$TOOL" in
   # --- tools that manage their own interface mode -------------------------
   wifite)
     iface="$(pick_mon)"
     [ -n "$iface" ] || exit 1
-    nmcli dev set "$iface" managed no >/dev/null 2>&1 || true
-    exec wifite -i "$iface" "$@"
+    [ "$DRY" = "1" ] || nmcli dev set "$iface" managed no >/dev/null 2>&1 || true
+    run wifite -i "$iface" "$@"
+    exit $?
     ;;
 
   wifiphisher)
     ap="$(pick_ap)"; mon="$(pick_mon)"
     [ -n "$ap" ] && [ -n "$mon" ] || exit 1
-    nmcli dev set "$ap" managed no >/dev/null 2>&1 || true
-    nmcli dev set "$mon" managed no >/dev/null 2>&1 || true
+    [ "$DRY" = "1" ] || nmcli dev set "$ap" managed no >/dev/null 2>&1 || true
+    [ "$DRY" = "1" ] || nmcli dev set "$mon" managed no >/dev/null 2>&1 || true
     echo "[i] AP on $ap ($(wifi_driver_of "$ap")), deauth/capture on $mon ($(wifi_driver_of "$mon"))"
-    exec wifiphisher -aI "$ap" -eI "$mon" "$@"
+    run wifiphisher -aI "$ap" -eI "$mon" "$@"
+    exit $?
     ;;
 
   fluxion)
     ap="$(pick_ap)"; mon="$(pick_mon)"
     [ -n "$ap" ] && [ -n "$mon" ] || exit 1
     echo "[i] AP on $ap ($(wifi_driver_of "$ap")), jammer on $mon ($(wifi_driver_of "$mon"))"
-    exec fluxion --ap-interface "$ap" --jammer-interface "$mon" "$@"
+    run fluxion --ap-interface "$ap" --jammer-interface "$mon" "$@"
+    exit $?
     ;;
 
   kismet)
     iface="$(pick_mon)"
     [ -n "$iface" ] || exit 1
-    wifi_monitor "$iface" "$CHAN" || exit 1
+    [ "$DRY" = "1" ] || wifi_monitor "$iface" "$CHAN" || exit 1
     trap finish EXIT INT TERM
     echo "[i] kismet on $iface ($(wifi_driver_of "$iface"))"
-    kismet --no-ncurses -c "$iface:type=linuxwifi,channel_hop=${KISMET_HOP:-true}" "$@"
+    run kismet --no-ncurses -c "$iface:type=linuxwifi,channel_hop=${KISMET_HOP:-true}" "$@"
     ;;
 
   # --- classic aircrack-ng family ----------------------------------------
@@ -153,10 +174,10 @@ case "$TOOL" in
   mdk4)
     iface="$(pick_mon)"
     [ -n "$iface" ] || exit 1
-    wifi_monitor "$iface" "$CHAN" || exit 1
+    [ "$DRY" = "1" ] || wifi_monitor "$iface" "$CHAN" || exit 1
     trap finish EXIT INT TERM
     echo "[i] mdk4 on $iface ($(wifi_driver_of "$iface"))${CHAN:+ ch$CHAN}"
-    mdk4 "$iface" "$@"
+    run mdk4 "$iface" "$@"
     ;;
 
 esac
