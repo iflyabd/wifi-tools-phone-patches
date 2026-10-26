@@ -1,0 +1,110 @@
+#!/bin/bash
+# wifi-radio — shared helpers for the phone-patched Wi-Fi tools.
+#
+# Rule number one: interfaces are identified by DRIVER, never by name.
+#   mt7601u              -> MT7601U   (2.4 GHz, full unicast TX, client-capable)
+#   rtl88x2bu / 88x2bu   -> DWA-185   (2.4+5 GHz, broadcast TX, AP-capable)
+#
+# Rule number two: monitor mode is switched IN PLACE.  A monitor VIF on the
+# rtl88x2bu phy kills injection, and the MT7601U does not need one either.
+
+WIFI_MT_DRIVERS="mt7601u"
+WIFI_DWA_DRIVERS="88x2bu rtl88x2bu rtl8812bu"
+
+_wifi_driver() {
+  local d
+  d="$(basename "$(readlink -f "/sys/class/net/$1/device/driver" 2>/dev/null)" 2>/dev/null)"
+  printf '%s' "$d"
+}
+
+# wifi_iface_by_driver <driver-list> -> interface name or empty
+wifi_iface_by_driver() {
+  local want="$1" i d
+  for i in /sys/class/net/*; do
+    [ -e "$i/device/driver" ] || continue
+    d="$(basename "$(readlink "$i/device/driver" 2>/dev/null)")"
+    case " $want " in *" $d "*) basename "$i"; return 0;; esac
+  done
+  return 1
+}
+
+wifi_mt_iface()  { wifi_iface_by_driver "$WIFI_MT_DRIVERS"; }
+wifi_dwa_iface() { wifi_iface_by_driver "$WIFI_DWA_DRIVERS"; }
+
+wifi_driver_of() { _wifi_driver "$1"; }
+
+# wifi_role_ap / wifi_role_mon -> the two radios, best assignment first.
+#   AP  : DWA when present (2.4 + 5 GHz), else MT
+#   MON : the other radio (deauth / capture), else the AP radio itself
+wifi_role_ap() {
+  wifi_dwa_iface || wifi_mt_iface
+}
+
+wifi_role_mon() {
+  local ap
+  ap="$(wifi_role_ap)"
+  if [ -n "$ap" ] && [ "$(wifi_driver_of "$ap")" != "" ]; then
+    case " $WIFI_DWA_DRIVERS " in
+      *" $(wifi_driver_of "$ap") "*)
+        wifi_mt_iface && return 0 ;;
+    esac
+  fi
+  printf '%s' "$ap"
+}
+
+wifi_require() {
+  local iface
+  iface="$(wifi_mt_iface)" || iface=""
+  if [ -z "$iface" ] && [ -z "$(wifi_dwa_iface)" ]; then
+    echo "[!] No USB Wi-Fi radio found (no mt7601u / rtl88x2bu interface)." >&2
+    echo "    Replug the hub and run: usbwlan status" >&2
+    return 1
+  fi
+  return 0
+}
+
+# wifi_monitor <iface> [channel] — in-place monitor mode, NM unmanaged.
+wifi_monitor() {
+  local iface="$1" chan="${2:-}"
+  [ -n "$iface" ] || { echo "[!] wifi_monitor: no interface" >&2; return 1; }
+  usbwlan monitor "$iface" $chan >/dev/null 2>&1 || {
+    # usbwlan monitor wants wifi1/wifi2, fall back to raw iw for renamed ifaces
+    nmcli dev set "$iface" managed no >/dev/null 2>&1 || true
+    ip link set "$iface" down 2>/dev/null
+    iw dev "$iface" set monitor control >/dev/null 2>&1 \
+      || iw dev "$iface" set type monitor >/dev/null 2>&1
+    ip link set "$iface" up 2>/dev/null
+    [ -n "$chan" ] && { iw dev "$iface" set channel "$chan" >/dev/null 2>&1 || true; }
+  }
+  iw dev "$iface" info 2>/dev/null | grep -q "type monitor" || {
+    echo "[!] $iface refused monitor mode." >&2; return 1; }
+  return 0
+}
+
+wifi_managed() {
+  local iface="$1"
+  [ -n "$iface" ] || return 0
+  nmcli dev set "$iface" managed yes >/dev/null 2>&1 || true
+  ip link set "$iface" down 2>/dev/null
+  iw dev "$iface" set type managed >/dev/null 2>&1 || true
+  ip link set "$iface" up 2>/dev/null
+  return 0
+}
+
+# wifi_restore — put every radio we know back to managed.
+wifi_restore() {
+  local i d
+  for i in /sys/class/net/*; do
+    [ -e "$i/device/driver" ] || continue
+    d="$(basename "$(readlink "$i/device/driver" 2>/dev/null)")"
+    case " $WIFI_MT_DRIVERS $WIFI_DWA_DRIVERS " in
+      *" $d "*) wifi_managed "$(basename "$i")" ;;
+    esac
+  done
+}
+
+wifi_cleanup_trap() {
+  local rc=$?
+  wifi_restore
+  exit $rc
+}

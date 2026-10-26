@@ -1,0 +1,74 @@
+#!/bin/bash
+# airmon-ng-shim-v4
+# airmon-ng shim for the OnePlus 11R Parrot chroot (PATH beats /usr/sbin).
+#
+# 1) 'check kill' is blocked: in this shared PID namespace it would kill
+#    NetworkManager, wpa_supplicant and host daemons.
+#
+# 2) Monitor mode is switched IN PLACE (same interface name, no *mon VIF):
+#    a VIF on the rtl88x2bu phy kills injection, and the MT7601U does not need
+#    one either. Both radios keep their canonical name (usbwlan0/usbwlan1).
+#
+# 3) Output carries every format the tools parse:
+#      start: (mac80211 monitor mode vif enabled for [phy1]usbwlan0 on [phy1]usbwlan0)
+#             monitor mode enabled on usbwlan0
+#      stop:  (mac80211 monitor mode vif disabled for [phy1]usbwlan0)
+#             (mac80211 station mode vif enabled on [phy1]usbwlan0)
+#             station mode enabled on usbwlan0
+#    wifite matches the parenthesised regexes, airgeddon/fern/simple parsers
+#    take the last word of the last line.
+#
+# 4) 'start IF [channel]' also sets the channel.
+
+if [ "${1:-}" = "check" ] && [ "${2:-}" = "kill" ]; then
+  echo "[airmon-ng-guard] 'check kill' blocked in chroot (shared PID ns)." >&2
+  exit 0
+fi
+
+iface="${2:-}"
+chan="${3:-}"
+
+phy_name() {
+  basename "$(readlink -f "/sys/class/net/$iface/phy80211" 2>/dev/null)" 2>/dev/null
+}
+
+emit_monitor() {
+  local phy
+  phy="$(phy_name)"
+  [ -n "$chan" ] && iw dev "$iface" set channel "$chan" >/dev/null 2>&1
+  printf '\t\t(mac80211 monitor mode vif enabled for [%s]%s on [%s]%s)\n' \
+    "${phy:-phy0}" "$iface" "${phy:-phy0}" "$iface"
+  echo "monitor mode enabled on $iface"
+}
+
+if [ "${1:-}" = "start" ] && [ -n "$iface" ] && [ -e "/sys/class/net/$iface" ]; then
+  if iw dev "$iface" info 2>/dev/null | grep -q "type monitor"; then
+    emit_monitor
+    exit 0
+  fi
+  ip link set "$iface" down 2>/dev/null
+  iw dev "$iface" set monitor control >/dev/null 2>&1 \
+    || iw dev "$iface" set type monitor >/dev/null 2>&1
+  ip link set "$iface" up 2>/dev/null
+  sleep 1
+  if iw dev "$iface" info 2>/dev/null | grep -q "type monitor"; then
+    emit_monitor
+    exit 0
+  fi
+  echo "monitor mode could not be enabled on $iface" >&2
+  exit 1
+fi
+
+if [ "${1:-}" = "stop" ] && [ -n "$iface" ] && [ -e "/sys/class/net/$iface" ]; then
+  phy="$(phy_name)"
+  ip link set "$iface" down 2>/dev/null
+  iw dev "$iface" set type managed >/dev/null 2>&1
+  ip link set "$iface" up 2>/dev/null
+  sleep 1
+  printf '\t\t(mac80211 monitor mode vif disabled for [%s]%s)\n' "${phy:-phy0}" "$iface"
+  printf '\t\t(mac80211 station mode vif enabled on [%s]%s)\n' "${phy:-phy0}" "$iface"
+  echo "station mode enabled on $iface"
+  exit 0
+fi
+
+exec /usr/sbin/airmon-ng "$@"

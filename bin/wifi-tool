@@ -1,0 +1,162 @@
+#!/bin/bash
+# wifi-tool — run a Wi-Fi pentest tool against the right USB radio.
+#
+#   wifi-tool <tool> [tool args...]
+#
+# Every wrapper installed by this repo (wifite-phone, wash-phone, ...) is a
+# symlink to this script and simply calls it with the tool name.
+#
+# Roles are chosen by driver:
+#   AP  = DWA-185  (rtl88x2bu, 2.4 + 5 GHz)
+#   MON = MT7601U  (mt7601u, full unicast TX)
+#
+# Monitor mode is switched in place: no *mon VIF is ever created, because a
+# monitor VIF on the rtl88x2bu phy kills injection.
+#
+# Environment:
+#   WIFI_CHANNEL=6     channel to lock the monitor interface to
+#   WIFI_IFACE=usbwlan1  force a specific interface
+#   WIFI_NO_RESTORE=1  leave the radio in monitor mode on exit
+
+set -uo pipefail
+
+BASE="$(basename "$0")"
+SELF="$(readlink -f "$0")"
+HERE="$(cd "$(dirname "$SELF")" && pwd)"
+LIB="$HERE/../lib/wifi-radio"
+[ -f "$LIB" ] || LIB="/usr/local/lib/wifi-radio/wifi-radio"
+# shellcheck source=/dev/null
+. "$LIB"
+
+if [ "$BASE" != "wifi-tool" ]; then
+  TOOL="${BASE%-phone}"          # called through a *-phone symlink
+else
+  TOOL="${1:-}"
+  shift || true
+fi
+[ -n "$TOOL" ] || { sed -n '2,22p' "$SELF" | sed 's/^# \{0,1\}//'; exit 1; }
+
+CHAN="${WIFI_CHANNEL:-}"
+ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    --wifi-channel=*) CHAN="${arg#*=}" ;;
+    *) ARGS+=("$arg") ;;
+  esac
+done
+set -- "${ARGS[@]+"${ARGS[@]}"}"
+
+status() {
+  local mt dwa
+  mt="$(wifi_mt_iface)" || mt=""
+  dwa="$(wifi_dwa_iface)" || dwa=""
+  printf '%-10s %-12s %s\n' "IFACE" "DRIVER" "ROLE"
+  [ -n "$dwa" ] && printf '%-10s %-12s %s\n' "$dwa" "$(wifi_driver_of "$dwa")" "AP (2.4+5 GHz)"
+  [ -n "$mt" ]  && printf '%-10s %-12s %s\n' "$mt"  "$(wifi_driver_of "$mt")"  "monitor / deauth / client"
+  [ -n "$dwa$mt" ] || { echo "no USB radio found - replug the hub, run: usbwlan status"; return 1; }
+}
+
+pick_mon() {
+  [ -n "${WIFI_IFACE:-}" ] && { printf '%s' "$WIFI_IFACE"; return 0; }
+  wifi_role_mon
+}
+
+pick_ap() {
+  [ -n "${WIFI_IFACE:-}" ] && { printf '%s' "$WIFI_IFACE"; return 0; }
+  wifi_role_ap
+}
+
+finish() {
+  local rc=$?
+  [ "${WIFI_NO_RESTORE:-0}" = "1" ] || wifi_restore
+  exit $rc
+}
+
+# monitor_tool <tool> <iface-flag|-> [args...]
+monitor_tool() {
+  local tool="$1" flag="$2"; shift 2
+  local iface
+  iface="$(pick_mon)"
+  [ -n "$iface" ] || { echo "[!] no monitor radio" >&2; exit 1; }
+  wifi_monitor "$iface" "$CHAN" || exit 1
+  trap finish EXIT INT TERM
+  echo "[i] $tool on $iface ($(wifi_driver_of "$iface"))${CHAN:+ ch$CHAN}"
+  if [ "$flag" = "-" ]; then
+    "$tool" "$@" "$iface"
+  else
+    "$tool" "$flag" "$iface" "$@"
+  fi
+}
+
+case "$TOOL" in
+  status)
+    status
+    exit $?
+    ;;
+  wifite|wifiphisher|fluxion|kismet|wash|reaver|bully|besside|hcxdumptool|bettercap|airodump|aireplay|airbase|mdk4)
+    ;;
+  *)
+    echo "unknown tool: $TOOL" >&2
+    echo "known: status wifite wifiphisher fluxion kismet wash reaver bully besside hcxdumptool bettercap airodump aireplay airbase mdk4" >&2
+    exit 1
+    ;;
+esac
+
+wifi_require || exit 1
+
+case "$TOOL" in
+  # --- tools that manage their own interface mode -------------------------
+  wifite)
+    iface="$(pick_mon)"
+    [ -n "$iface" ] || exit 1
+    nmcli dev set "$iface" managed no >/dev/null 2>&1 || true
+    exec wifite -i "$iface" "$@"
+    ;;
+
+  wifiphisher)
+    ap="$(pick_ap)"; mon="$(pick_mon)"
+    [ -n "$ap" ] && [ -n "$mon" ] || exit 1
+    nmcli dev set "$ap" managed no >/dev/null 2>&1 || true
+    nmcli dev set "$mon" managed no >/dev/null 2>&1 || true
+    echo "[i] AP on $ap ($(wifi_driver_of "$ap")), deauth/capture on $mon ($(wifi_driver_of "$mon"))"
+    exec wifiphisher -aI "$ap" -eI "$mon" "$@"
+    ;;
+
+  fluxion)
+    ap="$(pick_ap)"; mon="$(pick_mon)"
+    [ -n "$ap" ] && [ -n "$mon" ] || exit 1
+    echo "[i] AP on $ap ($(wifi_driver_of "$ap")), jammer on $mon ($(wifi_driver_of "$mon"))"
+    exec fluxion --ap-interface "$ap" --jammer-interface "$mon" "$@"
+    ;;
+
+  kismet)
+    iface="$(pick_mon)"
+    [ -n "$iface" ] || exit 1
+    wifi_monitor "$iface" "$CHAN" || exit 1
+    trap finish EXIT INT TERM
+    echo "[i] kismet on $iface ($(wifi_driver_of "$iface"))"
+    kismet --no-ncurses -c "$iface:type=linuxwifi,channel_hop=${KISMET_HOP:-true}" "$@"
+    ;;
+
+  # --- classic aircrack-ng family ----------------------------------------
+  wash)        monitor_tool wash        -i "$@" ;;
+  reaver)      monitor_tool reaver      -i "$@" ;;
+  hcxdumptool) monitor_tool hcxdumptool -i "$@" ;;
+  bettercap)   monitor_tool bettercap   -iface "$@" ;;
+  bully)       monitor_tool bully       - "$@" ;;
+  besside)     monitor_tool besside-ng  - "$@" ;;
+  airodump)    monitor_tool airodump-ng - "$@" ;;
+  aireplay)    monitor_tool aireplay-ng - "$@" ;;
+  airbase)     monitor_tool airbase-ng  - "$@" ;;
+
+  # mdk4 wants the interface FIRST, then the mode: mdk4 <iface> <mode> ...
+  mdk4)
+    iface="$(pick_mon)"
+    [ -n "$iface" ] || exit 1
+    wifi_monitor "$iface" "$CHAN" || exit 1
+    trap finish EXIT INT TERM
+    echo "[i] mdk4 on $iface ($(wifi_driver_of "$iface"))${CHAN:+ ch$CHAN}"
+    mdk4 "$iface" "$@"
+    ;;
+
+esac
