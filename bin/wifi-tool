@@ -137,8 +137,15 @@ case "$TOOL" in
     [ -n "$ap" ] && [ -n "$mon" ] || exit 1
     [ "$DRY" = "1" ] || nmcli dev set "$ap" managed no >/dev/null 2>&1 || true
     [ "$DRY" = "1" ] || nmcli dev set "$mon" managed no >/dev/null 2>&1 || true
+    # -nE (AP only) conflicts with -eI, so only add -eI when it is absent.
+    extra=(-aI "$ap")
+    noext=0
+    for a in "$@"; do
+      case "$a" in -nE|--noextensions) noext=1;; esac
+    done
+    [ "$noext" = "1" ] || extra+=(-eI "$mon")
     echo "[i] AP on $ap ($(wifi_driver_of "$ap")), deauth/capture on $mon ($(wifi_driver_of "$mon"))"
-    run wifiphisher -aI "$ap" -eI "$mon" "$@"
+    run wifiphisher "${extra[@]}" "$@"
     exit $?
     ;;
 

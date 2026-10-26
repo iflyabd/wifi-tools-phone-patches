@@ -195,6 +195,13 @@ def _phone_pick_radios(args):
                   args.interface, ap, mon))
         args.interface = None
 
+    if ap == mon:
+        print("[phone-patch] only one radio: {} must run AP and monitor at "
+              "the same time.  Neither USB driver advertises interface\n"
+              "              combinations, so this may fail.  Plug the second "
+              "radio, or use -nE for an AP-only\n"
+              "              portal without deauth.".format(ap))
+
     args.apinterface = ap
     args.extensionsinterface = mon
     print("[phone-patch] AP interface: {} ({})".format(ap, _phone_driver(ap)))
