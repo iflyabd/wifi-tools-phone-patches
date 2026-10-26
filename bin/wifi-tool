@@ -111,11 +111,11 @@ case "$TOOL" in
     status
     exit $?
     ;;
-  wifite|wifiphisher|fluxion|kismet|wash|reaver|bully|besside|hcxdumptool|bettercap|airodump|aireplay|airbase|mdk4)
+  wifite|wifiphisher|fluxion|kismet|wash|reaver|bully|besside|hcxdumptool|bettercap|airodump|aireplay|airbase|mdk4|mdk3|airventriloquist|airtun|airserv)
     ;;
   *)
     echo "unknown tool: $TOOL" >&2
-    echo "known: status wifite wifiphisher fluxion kismet wash reaver bully besside hcxdumptool bettercap airodump aireplay airbase mdk4" >&2
+    echo "known: status wifite wifiphisher fluxion kismet wash reaver bully besside hcxdumptool bettercap airodump aireplay airbase mdk4 mdk3 airventriloquist airtun airserv" >&2
     exit 1
     ;;
 esac
@@ -176,8 +176,11 @@ case "$TOOL" in
   airodump)    monitor_tool airodump-ng - "$@" ;;
   aireplay)    monitor_tool aireplay-ng - "$@" ;;
   airbase)     monitor_tool airbase-ng  - "$@" ;;
+  airtun)      monitor_tool airtun-ng   - "$@" ;;
+  airventriloquist) monitor_tool airventriloquist-ng -i "$@" ;;
+  airserv)     monitor_tool airserv-ng  -d "$@" ;;
 
-  # mdk4 wants the interface FIRST, then the mode: mdk4 <iface> <mode> ...
+  # mdk3/mdk4 want the interface FIRST, then the mode: mdk4 <iface> <mode> ...
   mdk4)
     iface="$(pick_mon)"
     [ -n "$iface" ] || exit 1
@@ -185,6 +188,15 @@ case "$TOOL" in
     trap finish EXIT INT TERM
     echo "[i] mdk4 on $iface ($(wifi_driver_of "$iface"))${CHAN:+ ch$CHAN}"
     run mdk4 "$iface" "$@"
+    ;;
+
+  mdk3)
+    iface="$(pick_mon)"
+    [ -n "$iface" ] || exit 1
+    [ "$DRY" = "1" ] || wifi_monitor "$iface" "$CHAN" || exit 1
+    trap finish EXIT INT TERM
+    echo "[i] mdk3 on $iface ($(wifi_driver_of "$iface"))${CHAN:+ ch$CHAN}"
+    run mdk3 "$iface" "$@"
     ;;
 
 esac

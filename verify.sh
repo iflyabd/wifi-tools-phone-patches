@@ -25,7 +25,8 @@ for f in /usr/local/lib/wifi-radio/wifi-radio \
   [ -x "$f" ] && ok "$f" || bad "missing or not executable: $f"
 done
 for name in wifite wifiphisher fluxion kismet wash reaver bully besside \
-            hcxdumptool bettercap airodump aireplay airbase mdk4; do
+            hcxdumptool bettercap airodump aireplay airbase mdk4 mdk3 \
+            airventriloquist airtun airserv; do
   [ -L "/usr/local/bin/${name}-phone" ] || [ -x "/usr/local/bin/${name}-phone" ] \
     && ok "/usr/local/bin/${name}-phone" || bad "missing wrapper: ${name}-phone"
 done

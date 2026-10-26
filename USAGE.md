@@ -240,6 +240,15 @@ mdk4-phone d -c 6
 
 # fake AP (broadcast TX; no unicast responses on the DWA)
 airbase-phone -e "TestAP" -c 6
+
+# legacy mdk3 (same shape as mdk4: interface first)
+mdk3-phone d -c 6
+
+# export the radio over TCP for a remote aircrack-ng
+airserv-phone -p 666
+
+# WPA/TKIP injection toolkit
+airventriloquist-phone -d
 ```
 
 `mdk4-phone` puts the interface **first**: `mdk4 <iface> <mode>`. The wrapper

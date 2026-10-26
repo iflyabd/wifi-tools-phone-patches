@@ -26,10 +26,11 @@ install -m 755 "$HERE/bin/wifi-tool" /usr/local/bin/wifi-tool \
   && say "[ok] /usr/local/bin/wifi-tool" || fail=1
 
 for name in wifite wifiphisher fluxion kismet wash reaver bully besside \
-            hcxdumptool bettercap airodump aireplay airbase mdk4; do
+            hcxdumptool bettercap airodump aireplay airbase mdk4 mdk3 \
+            airventriloquist airtun airserv; do
   ln -sf /usr/local/bin/wifi-tool "/usr/local/bin/${name}-phone"
 done
-say "[ok] 14 *-phone wrappers -> wifi-tool"
+say "[ok] 18 *-phone wrappers -> wifi-tool"
 
 # airmon-ng shim: every tool that shells out to airmon-ng goes through it.
 if [ -x /usr/local/bin/airmon-ng ] && grep -q "airmon-ng-shim-v4" /usr/local/bin/airmon-ng; then

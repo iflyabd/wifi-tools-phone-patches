@@ -11,8 +11,9 @@ usbwlan1  mt7601u     MT7601U    2.4 GHz       client, AP, monitor, full unicast
 
 Tools covered: **wifite, wifiphisher, fluxion, fern-wifi-cracker, kismet,
 wash, reaver, bully, besside-ng, hcxdumptool, bettercap, airodump-ng,
-aireplay-ng, airbase-ng, mdk4** — plus the shared `airmon-ng` shim that
-airgeddon, wifite, fern and fluxion all parse.
+aireplay-ng, airbase-ng, airtun-ng, airventriloquist-ng, airserv-ng, mdk4,
+mdk3** — plus the shared `airmon-ng` shim that airgeddon, wifite, fern and
+fluxion all parse.
 
 > Authorized testing only. Everything here was validated on our own hardware.
 
