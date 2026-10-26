@@ -53,8 +53,9 @@ Three hardware facts break stock tools on this phone:
 | everything else | wrapper | `*-phone` picks the right radio by driver, sets monitor/channel, restores managed mode on exit |
 
 No patch is needed for wash/reaver/bully/besside-ng/hcxdumptool/bettercap/
-airodump/aireplay/airbase/mdk4 themselves: they take a monitor interface and
-work once they are handed the right one. That is what the wrappers do.
+airodump/aireplay/airbase/airtun/airventriloquist/airserv/mdk3/mdk4
+themselves: they take a monitor interface and work once they are handed the
+right one. That is what the wrappers do.
 
 ## Install
 

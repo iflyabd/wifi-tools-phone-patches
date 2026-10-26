@@ -195,6 +195,10 @@ That only kills helper processes, never host daemons.
 | aireplay-ng | positional (last) | deauth: `-0 0 -a <BSSID>` |
 | airbase-ng | positional (last) | fake AP, broadcast TX only on DWA |
 | mdk4 | **first** positional | `mdk4 <iface> d -c <ch>` |
+| mdk3 | **first** positional | legacy mdk; same call shape as mdk4 |
+| airventriloquist-ng | `-i` | WPA/TKIP injection toolkit |
+| airtun-ng | positional (last) | WEP tunnel |
+| airserv-ng | `-d` | exports the radio over TCP |
 
 `wifi-tool` encodes exactly these argument positions.
 
